@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobPilot AI</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/components.css" />
+  <link rel="stylesheet" href="./styles/themes.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="7" width="20" height="13" rx="2.5" fill="currentColor" fill-opacity="0.22"/>
+            <rect x="2" y="7" width="20" height="13" rx="2.5" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M2 12h20" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="10.5" y="10.5" width="3" height="3" rx="0.8" fill="currentColor"/>
+          </svg>
+        </div>
+        <span class="brand-name">JobPilot AI</span>
+      </div>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" title="Toggle theme">
+        <!-- moon (shown in light mode) -->
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3c.2 0 .3.24.17.4A7 7 0 0 0 20.6 12.62c.16-.13.4-.03.4.17Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <!-- sun (shown in dark mode) -->
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/>
+          <path d="M12 2.5v2.2M12 19.3v2.2M4.22 4.22l1.55 1.55M18.23 18.23l1.55 1.55M2.5 12h2.2M19.3 12h2.2M4.22 19.78l1.55-1.55M18.23 5.77l1.55-1.55" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </header>
+
+    <main class="main">
+      <section class="hero">
+        <h1 class="hero-title">Auto-fill your job forms with AI</h1>
+        <p class="hero-subtitle">JobPilot AI fills job application forms for you so you spend your time applying not typing.</p>
+      </section>
+
+      <section class="upload-card" id="dropZone" aria-label="Upload resume">
+        <div class="upload-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M14 3v4a1 1 0 0 0 1 1h4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M9 13h6M12 10v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p class="upload-title">Drag and drop resumes, or browse</p>
+        <p class="upload-hint">PDF · DOC · DOCX · 5 MB MAX</p>
+        <button class="btn-primary" id="uploadBtn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-2px">
+            <path d="M12 16V4m0 0 4 4m-4-4-4 4M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Upload Resume</span>
+        </button>
+        <input type="file" id="fileInput" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden />
+      </section>
+
+      <section class="resumes-section" id="resumesSection">
+        <div class="section-label">YOUR RESUME</div>
+        <div class="resume-list" id="resumeList" aria-live="polite"></div>
+      </section>
+
+      <p class="privacy-note">
+        <svg class="privacy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3 19 6v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="m9 12 2 2 4-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Your data is secure with us. Your resume never leaves this browser — no servers, no uploads, no sharing.</span>
+      </p>
+    </main>
+
+    <div class="bottom-actions" id="bottomActions">
+      <div class="actions-row" id="actionsRow" hidden>
+        <button class="btn-secondary" id="readPageBtn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M14 3v4a1 1 0 0 0 1 1h4M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>Read Page</span>
+        </button>
+        <button class="btn-primary btn-fill" id="autoFillBtn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+          <span>Auto Fill</span>
+        </button>
+      </div>
+      <footer class="footer">
+        <div class="status" id="ollamaStatus" role="button" tabindex="0" title="Check Ollama connection">
+          <span class="status-dot" id="ollamaStatusDot" aria-hidden="true"></span>
+          <span class="status-text" id="ollamaStatusText">Ollama not connected</span>
+        </div>
+        <div class="model-name" id="ollamaModelName">llama3.2:latest</div>
+      </footer>
+    </div>
+
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

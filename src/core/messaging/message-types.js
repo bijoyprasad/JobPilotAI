@@ -1,0 +1,8 @@
+export const MESSAGE_TYPES = {
+  PING: 'PING',
+  OLLAMA_CHECK: 'OLLAMA_CHECK',
+  READ_PAGE: 'READ_PAGE',
+  AUTOFILL_PAGE: 'AUTOFILL_PAGE',
+};
+
+export default MESSAGE_TYPES;

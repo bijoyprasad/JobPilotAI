@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "JobPilot AI",
+  "version": "1.0.0",
+  "description": "Auto-fill your job forms with AI. Your resume never leaves this browser.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://localhost:11434/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open JobPilot AI"
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/index.html"
+  },
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/features/page-reader/content/*.js",
+        "src/features/page-reader/domain/*.js",
+        "src/features/autofill/content/*.js",
+        "src/features/autofill/domain/*.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

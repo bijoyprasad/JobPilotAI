@@ -1,0 +1,79 @@
+/* ===========================
+   Theme variables
+   =========================== */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --transition: 180ms ease;
+}
+
+[data-theme="light"] {
+  --bg: #f6f5fb;
+  --bg-elevated: #ffffff;
+  --bg-elevated-hover: #fbfaff;
+  --bg-soft: #f0eef8;
+  --text: #1f1d2b;
+  --text-muted: #6f6c7d;
+  --text-faint: #8a8796;
+  --border: #e6e3ef;
+  --border-strong: #d6d2e6;
+  --accent: #6d5ef6;
+  --accent-2: #8b5cf6;
+  --accent-soft: rgba(109, 94, 246, 0.10);
+  --accent-border: #7c6cf7;
+  --accent-glow: rgba(109, 94, 246, 0.18);
+  --shadow: 0 1px 2px rgba(31, 29, 43, 0.04), 0 6px 16px rgba(31, 29, 43, 0.04);
+  --shadow-soft: 0 2px 8px rgba(31, 29, 43, 0.06);
+  --btn-primary-text: #ffffff;
+  --btn-secondary-bg: #ffffff;
+  --btn-secondary-text: #3a3747;
+  --btn-secondary-border: #d9d6e5;
+  --btn-secondary-hover: #f8f7fc;
+  --upload-border: #cfc9e6;
+  --upload-bg: #fbfafe;
+  --upload-bg-active: #f2efff;
+  --danger: #e05a6a;
+  --danger-soft: rgba(224, 90, 106, 0.1);
+  --badge-bg: #efeafd;
+  --badge-text: #6d5ef6;
+  --toggle-bg: #f0eef8;
+  --toggle-border: #e2dfee;
+  --toggle-text: #5c5870;
+  --scrollbar: #d9d6e5;
+}
+
+[data-theme="dark"] {
+  --bg: #12121a;
+  --bg-elevated: #1a1a26;
+  --bg-elevated-hover: #202033;
+  --bg-soft: #1e1e2c;
+  --text: #f2f1f7;
+  --text-muted: #a8a6b6;
+  --text-faint: #7f7d8c;
+  --border: #2c2c3d;
+  --border-strong: #3a3a52;
+  --accent: #8b7cf7;
+  --accent-2: #a078f7;
+  --accent-soft: rgba(139, 124, 247, 0.12);
+  --accent-border: #8b7cf7;
+  --accent-glow: rgba(139, 124, 247, 0.22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 20px rgba(0, 0, 0, 0.18);
+  --shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.25);
+  --btn-primary-text: #ffffff;
+  --btn-secondary-bg: #1e1e2c;
+  --btn-secondary-text: #e6e5ee;
+  --btn-secondary-border: #3a3a50;
+  --btn-secondary-hover: #262638;
+  --upload-border: #3a3652;
+  --upload-bg: #181826;
+  --upload-bg-active: #211f35;
+  --danger: #f0717f;
+  --danger-soft: rgba(240, 113, 127, 0.12);
+  --badge-bg: #2a2640;
+  --badge-text: #b3a6ff;
+  --toggle-bg: #232334;
+  --toggle-border: #36364a;
+  --toggle-text: #d6d4e2;
+  --scrollbar: #3a3a50;
+}
