@@ -1,4 +1,5 @@
 import { initThemeToggle } from '../features/theme/index.js';
+import { initConnectionStatusUI } from '../features/ollama/index.js';
 import { initUploadCard, createResumeListController, getAllResumes } from '../features/resume/index.js';
 import { initReadPageButton } from '../features/page-reader/index.js';
 import { runReadPageToolCall } from '../features/autofill/domain/autofill.service.js';
@@ -79,6 +80,7 @@ function handleInitError(err, resumeList) {
 
 async function init() {
   await initThemeToggle();
+  initConnectionStatusUI();
 
   const resumeList = createResumeListController({
     getState,

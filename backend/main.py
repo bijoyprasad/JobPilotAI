@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any
+from urllib.request import urlopen
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
@@ -39,6 +40,26 @@ app = FastAPI(title="JobPilot AI Backend", version="0.1.0")
 async def health() -> dict[str, str]:
     # Simple JSON health check (used by curl / manual verification).
     return {"status": "ok"}
+
+
+@app.get("/ollama/status")
+async def ollama_status() -> dict[str, Any]:
+    """Check whether the local Ollama server is reachable.
+
+    The side panel calls this to show connected/disconnected status.
+    We check Ollama directly on localhost and report the configured model name.
+    """
+    def _check() -> bool:
+        try:
+            # Ollama's local API; a 200 response means the server is reachable.
+            with urlopen("http://localhost:11434/api/tags", timeout=2) as response:
+                return 200 <= getattr(response, "status", 200) < 300
+        except Exception:
+            return False
+
+    # Run the blocking HTTP call in a thread so the async server stays responsive.
+    connected = await asyncio.to_thread(_check)
+    return {"connected": connected, "model": config.OLLAMA_MODEL}
 
 
 def _origin_allowed(origin: str | None) -> bool:

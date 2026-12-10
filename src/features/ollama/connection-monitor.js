@@ -1,6 +1,8 @@
+import { checkOllamaConnection } from './ollama.client.js';
+
 /**
- * Phase 2: checks Ollama connection when panel opens / on demand.
+ * Check Ollama connection on demand (used on panel open and on status click).
  */
 export async function checkConnection() {
-  throw new Error('Not implemented yet.');
+  return checkOllamaConnection();
 }
