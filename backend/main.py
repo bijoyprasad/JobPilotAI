@@ -15,7 +15,6 @@ Local only: binds to 127.0.0.1. No cloud APIs, no telemetry.
 from __future__ import annotations
 
 import asyncio
-import json
 from typing import Any
 from urllib.request import urlopen
 
@@ -34,6 +33,13 @@ from backend.tools.registry import get_tool
 from backend.tools.remote import RemoteToolExecutor
 
 app = FastAPI(title="JobPilot AI Backend", version="0.1.0")
+
+if not config.EXTENSION_ID:
+    print(
+        "[ws] WARNING: JOBPILOT_EXTENSION_ID is not set. "
+        "Any Chrome extension can connect to this backend. "
+        "Set it to your extension id before sharing/normal use."
+    )
 
 
 @app.get("/health")
@@ -107,18 +113,12 @@ async def _handle_start_autofill(
             timeout=config.WS_TOOL_TIMEOUT_SECONDS,
         )
 
-        # result is plain JSON (dict) returned by the extension.
-        # Print the full JSON to the terminal so the developer can see it.
-        print("\n=== read_page result ===")
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-
-        # Compute a simple summary. We only read top-level keys for logging;
-        # the field objects themselves remain opaque/free-form JSON.
+        # Log a summary only. The full page JSON (titles, placeholders, options) can be
+        # large and noisy; it can also contain page content the user did not intend to log.
         page = result.get("page") if isinstance(result.get("page"), dict) else {}
         url = page.get("url") if isinstance(page.get("url"), str) else ""
         fields = result.get("fields") if isinstance(result.get("fields"), list) else []
         print(f"read_page: {len(fields)} fields from {url}")
-        print("=== end read_page result ===\n")
 
         await websocket.send_json(
             make_message(TYPE_STATUS, message=f"Page read: {len(fields)} fields")

@@ -24,11 +24,13 @@ export function createResumeListController({ getState, setSelectedId, persistSel
   }
 
   function updateActionsVisibility() {
-    const actionsRow = document.getElementById('actionsRow');
+    const autoFillBtn = document.getElementById('autoFillBtn');
     const { resumes, selectedId } = getState();
     const hasSelection = Boolean(selectedId && resumes.some((r) => r.id === selectedId));
-    if (actionsRow) actionsRow.hidden = !hasSelection;
-    document.body.classList.toggle('has-actions', hasSelection);
+    // Read Page works without a resume, so the action row is always visible;
+    // only Auto Fill waits for a selected resume.
+    if (autoFillBtn) autoFillBtn.style.display = hasSelection ? '' : 'none';
+    document.body.classList.add('has-actions');
   }
 
   function updateSelectionUI() {
@@ -97,7 +99,7 @@ export function createResumeListController({ getState, setSelectedId, persistSel
 
     try {
       const record = await getResume(id);
-      const blob = record && record.blob ? record.blob : resume.blob;
+      const blob = record && record.blob ? record.blob : null;
       if (!blob) {
         showToast('Could not open this file. The stored data is missing.', 'error');
         return;

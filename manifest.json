@@ -10,7 +10,6 @@
     "scripting"
   ],
   "host_permissions": [
-    "http://localhost:11434/*",
     "http://*/*",
     "https://*/*"
   ],
@@ -33,9 +32,7 @@
     {
       "resources": [
         "src/features/page-reader/content/*.js",
-        "src/features/page-reader/domain/*.js",
-        "src/features/autofill/content/*.js",
-        "src/features/autofill/domain/*.js"
+        "src/features/autofill/content/*.js"
       ],
       "matches": [
         "<all_urls>"

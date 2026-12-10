@@ -31,7 +31,9 @@ export function initUploadCard({ getResumes, onResumesAdded }) {
       const record = createResumeRecord({ id: makeId('resume'), file });
       try {
         await saveResume(record);
-        added.push(record);
+        // Keep only metadata in UI state; the blob stays in IndexedDB.
+        const { blob: _blob, ...meta } = record;
+        added.push(meta);
       } catch (err) {
         console.error('JobPilot AI: save failed', err);
         showToast(`"${file.name}": Could not save the file.`, 'error');

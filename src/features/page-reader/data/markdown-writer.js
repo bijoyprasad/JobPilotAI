@@ -106,5 +106,3 @@ export async function writeMarkdownFile({ folderHandle, content }) {
     folderName: handle.name || PREFERRED_FOLDER_NAME,
   };
 }
-
-export { FILE_NAME as READ_PAGE_FILE_NAME };

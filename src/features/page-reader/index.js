@@ -16,6 +16,9 @@ const RESTRICTED_HOSTS = new Set([
   'chromewebstore.google.com',
 ]);
 
+// Hard cap so a giant form can't send megabytes of JSON to the backend.
+const MAX_FIELDS = 200;
+
 function getRestrictedReason(url) {
   // Undefined/unknown URL must NOT be treated as restricted; caller should try injection.
   if (typeof url !== 'string' || !url.trim()) return null;
@@ -73,9 +76,10 @@ function flattenFrameResults(injectionResults) {
   return frames;
 }
 
-function mergeFrameFields(frames) {
+export function mergeFrameFields(frames) {
   const all = [];
   const seen = new Set();
+  let dropped = 0;
 
   for (const frame of frames) {
     for (const field of frame.fields || []) {
@@ -98,8 +102,16 @@ function mergeFrameFields(frames) {
       ].join('|');
       if (seen.has(key)) continue;
       seen.add(key);
+      if (all.length >= MAX_FIELDS) {
+        dropped += 1;
+        continue;
+      }
       all.push(withFrame);
     }
+  }
+
+  if (dropped > 0) {
+    console.warn(`JobPilot AI: page has more than ${MAX_FIELDS} fields; dropped ${dropped}.`);
   }
   return all;
 }
@@ -177,6 +189,17 @@ export async function readActivePageFields() {
   }
 
   const frames = flattenFrameResults(injection.results);
+  if (frames.length === 0) {
+    // Every frame errored or returned nothing. Do not report success with 0 fields —
+    // that would overwrite the last good capture with an empty file.
+    console.error('JobPilot AI: page read returned no usable frames', injection.results);
+    return {
+      ok: false,
+      code: 'page_unreadable',
+      message: "Couldn't read this page: no frames responded",
+      tab,
+    };
+  }
   const mergedFields = mergeFrameFields(frames);
   const meta = pickBestPageMeta(frames, tabUrl);
 

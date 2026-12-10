@@ -25,13 +25,12 @@ JobPilotAI/
       theme/                    # theme toggle/persistence
     core/                       # shared infrastructure (no feature deps)
       db/                       # IndexedDB open + schema (dev stage, version 1)
-      messaging/                # typed message helpers
       storage/                  # chrome.storage.local wrapper
       ui/                       # toast/dom helpers
-      utils/                    # format/id/errors helpers
+      utils/                    # format/id helpers
   assets/icons/                 # extension icons
   lib/                          # vendored third-party libs (Phase 3, pinned)
-  doc/                          # generated Read Page markdown output
+  docs/                         # generated Read Page markdown output (git-ignored)
   README.md
 ```
 
@@ -46,7 +45,7 @@ JobPilotAI/
 
 ## Permissions
 - `sidePanel`, `storage`, `activeTab`, `scripting`
-- `host_permissions`: `http://localhost:11434/*` (local Ollama) plus `http://*/*` and `https://*/*` for Read Page content-script injection on normal pages (development stage).
+- `host_permissions`: `http://*/*` and `https://*/*` for Read Page content-script injection on normal pages (development stage; covers the local backend on `127.0.0.1`).
 <!-- Before production, replace host_permissions with optional_host_permissions requested via chrome.permissions.request from the Read Page click. -->
 
 ## How to load the extension (unpacked)
@@ -55,6 +54,19 @@ JobPilotAI/
 3. Click **Load unpacked**.
 4. Select this project folder: `JobPilotAI/` (the folder containing `manifest.json`).
 5. Click the **JobPilot AI** toolbar icon to open the side panel.
+
+## Running the backend
+```bash
+.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8765
+# Lock the WebSocket to your extension (recommended; read the id from chrome://extensions):
+JOBPILOT_EXTENSION_ID=<your-extension-id> .venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8765
+```
+
+## Automated tests
+```bash
+node --test tests/*.test.mjs                                   # field rules, field cap/dedupe
+.venv/bin/python -m unittest discover -s backend/tests -t .    # protocol, origin gate
+```
 
 ## Database (dev stage)
 - IndexedDB version is permanently **1** during development (no version-upgrade code).

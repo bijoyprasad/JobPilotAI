@@ -1,13 +1,10 @@
+import { getExtension } from '../../../core/utils/format.js';
+
 export const MAX_RESUME_SIZE = 5 * 1024 * 1024; // 5 MB
 export const ACCEPTED_EXTENSIONS = ['pdf', 'doc', 'docx'];
 
-export function getResumeExtension(name) {
-  const parts = String(name || '').toLowerCase().split('.');
-  return parts.length > 1 ? parts.pop() : '';
-}
-
 export function validateResumeFile(file) {
-  const ext = getResumeExtension(file.name);
+  const ext = getExtension(file.name);
   if (!ACCEPTED_EXTENSIONS.includes(ext)) {
     return { ok: false, reason: 'Unsupported file type. Use PDF, DOC, or DOCX.' };
   }

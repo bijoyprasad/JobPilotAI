@@ -23,7 +23,6 @@ TYPE_STATUS = "status"
 TYPE_ERROR = "error"
 
 CLIENT_MESSAGE_TYPES = (TYPE_START_AUTOFILL, TYPE_TOOL_RESULT)
-SERVER_MESSAGE_TYPES = (TYPE_STATUS, TYPE_TOOL_CALL, TYPE_ERROR)
 
 
 # -----------------------------------------------------------------------------

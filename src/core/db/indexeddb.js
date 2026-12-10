@@ -8,6 +8,10 @@ export class DevSchemaError extends Error {
   }
 }
 
+// One shared connection for the panel's lifetime: opening IndexedDB on every
+// read/write was needless churn. Reset on failure so a dev schema fix retries.
+let dbPromise = null;
+
 function createStore(db, storeName, config) {
   const store = db.createObjectStore(storeName, { keyPath: config.keyPath });
   for (const index of config.indexes || []) {
@@ -46,12 +50,15 @@ function assertSchema(db) {
   const message = "IndexedDB schema is out of date. In DevTools > Application > IndexedDB, delete the 'jobpilot' database (or remove and reload the unpacked extension), then reopen the side panel.";
   const err = new DevSchemaError(message);
   console.error('[JobPilot AI] DevSchemaError:', message, 'Missing stores:', missing);
+  // Close so the user can delete the DB in DevTools; the next open re-checks.
   db.close();
   throw err;
 }
 
 export function openDb() {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
     request.onupgradeneeded = () => {
@@ -62,6 +69,7 @@ export function openDb() {
       } catch (err) {
         console.error('JobPilot AI: DB schema setup failed', err);
         try { tx.abort(); } catch (_e) { /* ignore */ }
+        dbPromise = null;
         reject(err);
       }
     };
@@ -72,12 +80,18 @@ export function openDb() {
         assertSchema(db);
         resolve(db);
       } catch (err) {
+        dbPromise = null;
         reject(err);
       }
     };
 
-    request.onerror = () => reject(request.error || new Error('Failed to open IndexedDB'));
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('Failed to open IndexedDB'));
+    };
   });
+
+  return dbPromise;
 }
 
 export async function withStore(storeName, mode, fn) {
@@ -90,25 +104,13 @@ export async function withStore(storeName, mode, fn) {
     try {
       result = fn(store, tx);
     } catch (err) {
-      db.close();
       reject(err);
       return;
     }
 
-    tx.oncomplete = () => {
-      db.close();
-      resolve(result);
-    };
-    tx.onerror = () => {
-      const err = tx.error || new Error('IndexedDB transaction failed');
-      db.close();
-      reject(err);
-    };
-    tx.onabort = () => {
-      const err = tx.error || new Error('IndexedDB transaction aborted');
-      db.close();
-      reject(err);
-    };
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -120,8 +122,7 @@ export async function getAll(storeName) {
     const request = store.getAll();
     request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
     request.onerror = () => reject(request.error || new Error(`Failed to read from ${storeName}`));
-    tx.oncomplete = () => db.close();
-    tx.onabort = () => { db.close(); reject(tx.error || new Error(`Failed to read from ${storeName}`)); };
+    tx.onabort = () => reject(tx.error || new Error(`Failed to read from ${storeName}`));
   });
 }
 
@@ -133,8 +134,7 @@ export async function getByKey(storeName, key) {
     const request = store.get(key);
     request.onsuccess = () => resolve(request.result ?? null);
     request.onerror = () => reject(request.error || new Error(`Failed to read from ${storeName}`));
-    tx.oncomplete = () => db.close();
-    tx.onabort = () => { db.close(); reject(tx.error || new Error(`Failed to read from ${storeName}`)); };
+    tx.onabort = () => reject(tx.error || new Error(`Failed to read from ${storeName}`));
   });
 }
 

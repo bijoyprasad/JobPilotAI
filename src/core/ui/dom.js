@@ -1,7 +1,3 @@
-export function $(id) {
-  return document.getElementById(id);
-}
-
 export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')

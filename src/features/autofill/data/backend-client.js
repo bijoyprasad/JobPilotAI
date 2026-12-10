@@ -15,12 +15,29 @@ export class BackendClient {
     this.connectTimeoutMs = connectTimeoutMs;
     this.ws = null;
     this._jsonHandlers = new Set();
+    this._closeHandlers = new Set();
   }
 
   onJson(handler) {
     this._jsonHandlers.add(handler);
     // Return an unsubscribe function.
     return () => this._jsonHandlers.delete(handler);
+  }
+
+  // Fires only when a socket that had opened is closed (backend dropped).
+  onClose(handler) {
+    this._closeHandlers.add(handler);
+    return () => this._closeHandlers.delete(handler);
+  }
+
+  _emitClose() {
+    for (const handler of this._closeHandlers) {
+      try {
+        handler();
+      } catch (err) {
+        console.error('JobPilot AI: backend close handler failed', err);
+      }
+    }
   }
 
   _emitJson(message) {
@@ -67,7 +84,10 @@ export class BackendClient {
         finishReject(new Error('Server not running'));
       }, this.connectTimeoutMs);
 
+      let opened = false;
+
       ws.onopen = () => {
+        opened = true;
         finishResolve();
       };
 
@@ -85,6 +105,7 @@ export class BackendClient {
 
       ws.onerror = () => {
         // Browser gives little detail; we normalize to a clear message.
+        // If the socket already opened, onclose follows and reports the drop there.
         if (!settled) {
           finishReject(new Error('Server not running'));
         }
@@ -93,6 +114,10 @@ export class BackendClient {
       ws.onclose = () => {
         if (!settled) {
           finishReject(new Error('Server not running'));
+          return;
+        }
+        if (opened) {
+          this._emitClose();
         }
       };
     });

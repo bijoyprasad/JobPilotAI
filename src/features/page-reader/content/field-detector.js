@@ -3,7 +3,10 @@
  * Finds visible, fillable form controls including open shadow roots.
  */
 
-const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'image', 'reset']);
+const SKIP_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'image', 'reset', 'password']);
+// Credential/payment hints: never read these fields, so their metadata can't reach
+// the backend or a future LLM. Matches the spec's "no password values" rule.
+const SKIP_AUTOCOMPLETE = /^(cc-|current-password$|new-password$)/;
 
 export function isVisibleElement(el) {
   if (!el || !(el instanceof Element)) return false;
@@ -78,13 +81,6 @@ function getAriaLabelledByText(el, root = document) {
   return normalizeText(parts.join(' '));
 }
 
-function getFieldsetLegendText(el) {
-  const fieldset = el.closest('fieldset');
-  if (!fieldset) return '';
-  const legend = fieldset.querySelector('legend');
-  return getElementLabelText(legend);
-}
-
 function isGoodNearbyText(text) {
   const t = normalizeText(text);
   if (!t) return false;
@@ -107,9 +103,9 @@ function getNearestPrecedingText(el) {
       hops += 1;
       if (isVisibleElement(sib)) {
         // Prefer explicit label-like elements.
-        const labelLike = sib.matches('label, legend, h1,h2,h3,h4,h5,h6,p,span,div,strong,small,dt,td,th')
+        const labelLike = sib.matches('label, h1,h2,h3,h4,h5,h6,p,span,div,strong,small,dt,td,th')
           ? sib
-          : sib.querySelector('label, legend, h1,h2,h3,h4,h5,h6, p, span, strong, small');
+          : sib.querySelector('label, h1,h2,h3,h4,h5,h6, p, span, strong, small');
         const candidate = normalizeText((labelLike || sib).textContent || '');
         if (isGoodNearbyText(candidate)) return candidate;
       }
@@ -124,7 +120,7 @@ function getNearestPrecedingText(el) {
       for (let i = idx - 1; i >= 0 && i >= idx - 4; i--) {
         const node = children[i];
         if (!node || !isVisibleElement(node)) continue;
-        if (node.matches('label,legend,h1,h2,h3,h4,h5,h6,p,span,strong,small')) {
+        if (node.matches('label,h1,h2,h3,h4,h5,h6,p,span,strong,small')) {
           const text = getElementLabelText(node);
           if (isGoodNearbyText(text)) return text;
         }
@@ -134,9 +130,10 @@ function getNearestPrecedingText(el) {
     ancestor = ancestor.parentElement;
   }
 
-  // Fallback: aria-describedby or nearby text node in parent.
+  // Fallback: nearby text node in parent. Skip big containers: cloning a form with
+  // many controls once per field is O(n^2) on large application pages.
   const parent = el.parentElement;
-  if (parent) {
+  if (parent && parent.children.length <= 20) {
     const clone = parent.cloneNode(true);
     // remove the field itself text noise
     const controls = clone.querySelectorAll('input,textarea,select,button');
@@ -193,11 +190,10 @@ export function getFieldLabelInfo(el, root = document) {
   const aria = normalizeText(el.getAttribute('aria-label'));
   if (aria) return { raw: aria, source: 'aria-label' };
 
-  // 4) fieldset legend (for groups / related controls)
-  const legend = getFieldsetLegendText(el);
-  if (legend) return { raw: legend, source: 'legend' };
-
-  // 5) nearest preceding visible text
+  // 4) nearest preceding visible text.
+  // Fieldset legends are intentionally not used here: the legend names the whole
+  // group, so using it per input would give every field in a fieldset the same title.
+  // Radio/checkbox groups get their legend in extractField instead.
   const nearby = getNearestPrecedingText(el);
   if (nearby) return { raw: nearby, source: 'nearby' };
 
@@ -241,7 +237,9 @@ export function normalizeInputType(el) {
 export function shouldSkipInput(el) {
   if (!el || el.tagName.toLowerCase() !== 'input') return false;
   const type = (el.getAttribute('type') || 'text').toLowerCase();
-  return SKIP_INPUT_TYPES.has(type);
+  if (SKIP_INPUT_TYPES.has(type)) return true;
+  const autocomplete = normalizeText(el.getAttribute('autocomplete')).toLowerCase();
+  return SKIP_AUTOCOMPLETE.test(autocomplete);
 }
 
 function isContentEditableTextbox(el) {

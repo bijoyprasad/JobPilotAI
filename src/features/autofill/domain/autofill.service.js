@@ -2,6 +2,9 @@ import { showToast } from '../../../core/ui/toast.js';
 import { createBackendClient } from '../data/backend-client.js';
 import { handleToolCall } from './tool-handlers.js';
 
+// Whole flow cap: page read (up to 3s) + backend round-trips must finish well before this.
+const OVERALL_TIMEOUT_MS = 20000;
+
 function makeRequestId() {
   // crypto.randomUUID() is available in modern Chrome extension contexts.
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -21,11 +24,13 @@ export async function runReadPageToolCall() {
   const client = createBackendClient();
   const requestId = makeRequestId();
   let finished = false;
+  let overallTimer = null;
 
   return new Promise(async (resolve) => {
     const finish = (result) => {
       if (finished) return;
       finished = true;
+      if (overallTimer) clearTimeout(overallTimer);
       try {
         client.close();
       } catch (_e) {
@@ -33,6 +38,18 @@ export async function runReadPageToolCall() {
       }
       resolve(result);
     };
+
+    // If the backend drops after connecting, nothing else would settle this promise.
+    client.onClose(() => {
+      if (finished) return;
+      showToast('Backend connection closed', 'error');
+      finish({ ok: false, error: { code: 'backend_closed' } });
+    });
+
+    overallTimer = setTimeout(() => {
+      showToast('Backend did not answer in time', 'error');
+      finish({ ok: false, error: { code: 'timeout' } });
+    }, OVERALL_TIMEOUT_MS);
 
     client.onJson(async (message) => {
       // message is plain JSON received from Python.

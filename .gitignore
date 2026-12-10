@@ -1,0 +1,11 @@
+# Local/env
+.venv/
+.env
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+
+# Generated Read Page output (user browsing data)
+docs/last-read-page.md
