@@ -1,6 +1,7 @@
 import { initThemeToggle } from '../features/theme/index.js';
 import { initUploadCard, createResumeListController, getAllResumes } from '../features/resume/index.js';
 import { initReadPageButton } from '../features/page-reader/index.js';
+import { runReadPageToolCall } from '../features/autofill/domain/autofill.service.js';
 import { getSetting, removeSetting, setSetting } from '../core/storage/settings.js';
 import { showToast } from '../core/ui/toast.js';
 import { DevSchemaError } from '../core/db/indexeddb.js';
@@ -33,14 +34,36 @@ async function loadSelectedId() {
   return typeof value === 'string' ? value : null;
 }
 
-function setupPlaceholders() {
+function setupAutoFillButton() {
   const autoFillBtn = document.getElementById('autoFillBtn');
+  if (!autoFillBtn) return;
 
-  if (autoFillBtn) {
-    autoFillBtn.addEventListener('click', () => {
-      showToast('Coming soon');
-    });
-  }
+  autoFillBtn.addEventListener('click', async () => {
+    if (autoFillBtn.disabled) return;
+
+    // Loading state while the tool call runs.
+    const originalText = autoFillBtn.textContent;
+    autoFillBtn.disabled = true;
+    autoFillBtn.setAttribute('aria-busy', 'true');
+    autoFillBtn.textContent = 'Reading page...';
+
+    try {
+      await runReadPageToolCall();
+    } catch (err) {
+      console.error('JobPilot AI: Auto Fill failed', err);
+      const msg = err?.message || String(err);
+      if (msg.toLowerCase().includes('server not running')) {
+        showToast('Server not running', 'error');
+      } else {
+        showToast(msg || 'Auto Fill failed', 'error');
+      }
+    } finally {
+      // Always restore the button.
+      autoFillBtn.disabled = false;
+      autoFillBtn.removeAttribute('aria-busy');
+      autoFillBtn.textContent = originalText;
+    }
+  });
 }
 
 function handleInitError(err, resumeList) {
@@ -77,7 +100,7 @@ async function init() {
   });
 
   initReadPageButton();
-  setupPlaceholders();
+  setupAutoFillButton();
 
   try {
     const [resumes, selectedId] = await Promise.all([getAllResumes(), loadSelectedId()]);

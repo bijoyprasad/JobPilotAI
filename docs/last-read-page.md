@@ -1,7 +1,7 @@
 # Read Page result
 - Page: Senior Android Developer
-- URL: https://dentsuaegis.wd3.myworkdayjobs.com/en-US/DAN_GLOBAL/job/IND-DGS-Office-Bengaluru-Manyata-Embassy-Business-Park/Senior-Android-Developer_R1138673-3/apply/applyManually?source=LinkedIn
-- Captured: 2026-12-09T16:36:05+05:30
+- URL: https://dentsuaegis.wd3.myworkdayjobs.com/en-US/DAN_GLOBAL/job/IND-DGS-Office-Bengaluru-Manyata-Embassy-Business-Park/Senior-Android-Developer_R1138673-3/apply/applyManually
+- Captured: 2026-12-10T11:41:42+05:30
 - Fields found: 13 (resume-relevant: 12)
 - Note: this file is overwritten on every Read Page click.
 

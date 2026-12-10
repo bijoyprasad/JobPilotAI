@@ -79,9 +79,11 @@ function mergeFrameFields(frames) {
 
   for (const frame of frames) {
     for (const field of frame.fields || []) {
-      // Ensure frame URL is present on field.
+      // Ensure frame URL/id are present on field. frameId is needed later so the
+      // autofill handler can target the right frame (filler will use frame_id + selector).
       const withFrame = {
         ...field,
+        frameId: frame.frameId,
         frameUrl: field.frameUrl || frame.frameUrl || '',
       };
       // Deduplicate across frames (rare but safe): frameUrl + selector + name + id + type + groupKey
@@ -138,6 +140,59 @@ async function injectPageReader(tabId) {
   }
 }
 
+/**
+ * Read the active page's form fields as JSON (no folder picker, no markdown file).
+ * Uses the SAME injection/detection/merge code as Read Page.
+ *
+ * Returns:
+ * - { ok: true, page: { url, title }, fields: [...], tabId, mode }
+ * - { ok: false, code, message, tab? }
+ */
+export async function readActivePageFields() {
+  // 1) Find active tab (last focused window; side panel has its own window context).
+  const tab = await getActiveTab();
+  if (!tab) {
+    return { ok: false, code: 'no_active_tab', message: 'No active tab found' };
+  }
+
+  const tabUrl = typeof tab.url === 'string' ? tab.url : '';
+  const restrictedReason = getRestrictedReason(tabUrl);
+  if (restrictedReason) {
+    return { ok: false, code: 'restricted_page', message: restrictedReason, tab };
+  }
+
+  // 2) Inject content script (same as Read Page). If tab.url was undefined, we still try.
+  let injection;
+  try {
+    injection = await injectPageReader(tab.id);
+  } catch (err) {
+    console.error('JobPilot AI: page read injection failed', {
+      message: err?.message,
+      stack: err?.stack,
+      tabId: tab.id,
+      tabUrl: tab.url,
+    });
+    const msg = err?.message || String(err);
+    return { ok: false, code: 'page_unreadable', message: `Couldn't read this page: ${msg}`, tab, error: err };
+  }
+
+  const frames = flattenFrameResults(injection.results);
+  const mergedFields = mergeFrameFields(frames);
+  const meta = pickBestPageMeta(frames, tabUrl);
+
+  // Plain JSON result (no markdown, no file write).
+  return {
+    ok: true,
+    page: {
+      url: meta.url || tabUrl,
+      title: meta.title || tab.title || '',
+    },
+    fields: mergedFields,
+    tabId: tab.id,
+    mode: injection.mode,
+  };
+}
+
 export async function readActivePageToMarkdown() {
   // 1) Resolve output folder FIRST (user activation context from click).
   let folderHandle;
@@ -155,54 +210,40 @@ export async function readActivePageToMarkdown() {
     throw err;
   }
 
-  // 2) Find active tab (last focused window; side panel has its own window context).
-  const tab = await getActiveTab();
-  if (!tab) {
-    showToast('No active tab found');
-    return { ok: false, noTab: true };
+  // 2) Read active page fields using the same detection code as the autofill tool.
+  const readResult = await readActivePageFields();
+
+  if (!readResult.ok) {
+    if (readResult.code === 'no_active_tab') {
+      showToast('No active tab found');
+      return { ok: false, noTab: true };
+    }
+    if (readResult.code === 'restricted_page') {
+      showToast(readResult.message);
+      return { ok: false, restricted: true };
+    }
+    // Injection/read failure: keep the same toast style as before.
+    const msg = readResult.message || "Couldn't read this page.";
+    showToast(msg, 'error');
+    return { ok: false, error: readResult.error || new Error(msg) };
   }
 
-  const tabUrl = typeof tab.url === 'string' ? tab.url : '';
-  const restrictedReason = getRestrictedReason(tabUrl);
-  if (restrictedReason) {
-    showToast(restrictedReason);
-    return { ok: false, restricted: true };
-  }
+  const { page, fields, mode } = readResult;
 
-  // 3) Inject content script. If tab.url was undefined, we still try injection and report the real error.
-  let injection;
-  try {
-    injection = await injectPageReader(tab.id);
-  } catch (err) {
-    console.error('JobPilot AI: Read Page injection failed', {
-      message: err?.message,
-      stack: err?.stack,
-      tabId: tab.id,
-      tabUrl: tab.url,
-    });
-    const msg = err?.message || String(err);
-    showToast(`Couldn't read this page: ${msg}`, 'error');
-    return { ok: false, error: err };
-  }
-
-  const frames = flattenFrameResults(injection.results);
-  const mergedFields = mergeFrameFields(frames);
-  const meta = pickBestPageMeta(frames, tabUrl);
-
-  // 4) Build markdown and overwrite last-read-page.md.
+  // 3) Build markdown and overwrite last-read-page.md.
   const markdown = buildMarkdown({
-    title: meta.title || tab.title || '',
-    url: meta.url || tabUrl,
+    title: page.title || '',
+    url: page.url || '',
     capturedAt: new Date(),
-    fields: mergedFields,
+    fields,
   });
 
   const writeResult = await writeMarkdownFile({ folderHandle, content: markdown });
 
   // 5) Toast summary.
-  const count = mergedFields.length;
+  const count = fields.length;
   showToast(`Saved ${count} field${count === 1 ? '' : 's'} to ${writeResult.folderName}/${writeResult.fileName}`);
-  return { ok: true, count, fileName: writeResult.fileName, folderName: writeResult.folderName, mode: injection.mode };
+  return { ok: true, count, fileName: writeResult.fileName, folderName: writeResult.folderName, mode };
 }
 
 export function initReadPageButton() {
