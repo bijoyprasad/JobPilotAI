@@ -1,7 +1,7 @@
 export const OLLAMA_CONFIG = {
   baseUrl: 'http://localhost:11434',
-  model: 'qwen2.5:7b',
-  modelTag: 'qwen2.5:7b',
+  model: 'llama3.2:latest',
+  modelTag: 'llama3.2:latest',
   timeoutMs: 2000,
 };
 

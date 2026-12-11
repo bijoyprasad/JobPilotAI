@@ -1,13 +1,14 @@
 """
-Part A test: simulate the Chrome extension side of the read_page tool call.
+Part A test: simulate the Chrome extension side of the resume flow (cache hit).
 
-Run (server does NOT need to be running; this uses TestClient in-process):
+Run (no server process and no Ollama needed; TestClient runs the app in-process):
   cd /Users/inceptorytech/Documents/iTechProjects/AiProject/JobPilotAI
   .venv/bin/python backend/scripts/fake_extension.py
 
 Expected:
-- prints the messages received from the server (status, tool_call, status)
-- server prints the pretty JSON result and "read_page: 2 fields from ..."
+- server sends tool_call lookup_parsed_resume
+- we answer ok:true with found:true and a small parsed object
+- server prints the JSON and sends {"type":"done"}
 - ends with "part A ok"
 """
 
@@ -29,51 +30,60 @@ from backend.main import app
 def main() -> None:
     client = TestClient(app)
     origin = {"origin": "chrome-extension://test-extension-id"}
+    fake_parsed = {
+        "contact": {"full_name": "Test Person", "email": "test@example.com"},
+        "skills": ["Python"],
+    }
 
-    # Connect like the extension would (chrome-extension:// origin is allowed).
     with client.websocket_connect("/ws", headers=origin) as ws:
-        # 1) Extension -> server: start the autofill (plain JSON object).
-        ws.send_json({"type": "start_autofill", "request_id": "req-1", "resume_id": None})
-
-        # 2) Server -> extension: progress status.
-        msg1 = ws.receive_json()
-        print("recv:", msg1)
-        assert msg1["type"] == "status"
-        assert msg1["message"] == "Reading page..."
-
-        # 3) Server -> extension: tool_call asking the browser to run read_page.
-        #    This is the "AI/tool-call" moment: Python asks, browser must do the work.
-        tool_call = ws.receive_json()
-        print("recv:", tool_call)
-        assert tool_call["type"] == "tool_call"
-        assert tool_call["name"] == "read_page"
-        assert tool_call["arguments"] == {}  # read_page takes no arguments
-        call_id = tool_call["call_id"]       # protocol key we must echo back
-        assert isinstance(call_id, str) and call_id
-
-        # 4) Extension -> server: tool_result (plain JSON). This simulates what the
-        #    real content script will return. Note: no field "value" / no passwords.
-        fake_result = {
-            "page": {"url": "https://example.com/jobs/1", "title": "Job Application"},
-            "fields": [
-                {"field_id": "f1", "frame_id": 0, "title": "First name", "type": "text"},
-                {"field_id": "f2", "frame_id": 0, "title": "Email", "type": "email"},
-            ],
-        }
+        # 1) Extension -> server: start parsing the selected resume.
         ws.send_json(
             {
-                "type": "tool_result",
-                "call_id": call_id,   # must match the tool_call's call_id
-                "ok": True,
-                "result": fake_result,
+                "type": "parse_resume",
+                "request_id": "req-1",
+                "resume_id": "test-resume",
+                "force_reparse": False,
             }
         )
 
-        # 5) Server -> extension: final status after it prints the JSON.
-        msg3 = ws.receive_json()
-        print("recv:", msg3)
-        assert msg3["type"] == "status"
-        assert "2 fields" in msg3["message"]
+        # 2) Server -> extension: the cache lookup call.
+        tool_call = ws.receive_json()
+        print("recv:", tool_call)
+        assert tool_call["type"] == "tool_call"
+        assert tool_call["name"] == "lookup_parsed_resume"
+        assert tool_call["arguments"] == {
+            "resume_id": "test-resume",
+            "parser_version": "3",
+            "force_reparse": False,
+        }
+        call_id = tool_call["call_id"]
+
+        # 3) Extension -> server: a valid cache record (no file bytes needed).
+        ws.send_json(
+            {
+                "type": "tool_result",
+                "call_id": call_id,
+                "ok": True,
+                "result": {
+                    "found": True,
+                    "resume_id": "test-resume",
+                    "content_hash": "deadbeef",
+                    "parser_version": "3",
+                    "model": "llama3.2:latest",
+                    "parsed": fake_parsed,
+                },
+            }
+        )
+
+        # 4) Server -> extension: hit status, then the terminal done message.
+        status = ws.receive_json()
+        print("recv:", status)
+        assert status["type"] == "status"
+        assert status["message"] == "Using saved resume data"
+
+        done = ws.receive_json()
+        print("recv:", done)
+        assert done == {"type": "done", "request_id": "req-1"}
 
     print("part A ok")
 

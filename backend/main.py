@@ -1,13 +1,15 @@
 """
-Local JobPilot AI backend (Part 1 vertical slice).
+Local JobPilot AI backend (Part 2: resume parsing + cache).
 
 What this server does:
-- GET /health  -> {"status":"ok"}
-- WS  /ws      -> accepts only chrome-extension:// origins, then:
-    1. receives {"type":"start_autofill", ...}
-    2. sends    {"type":"tool_call","name":"read_page", ...}
-    3. waits for {"type":"tool_result", ...} from the extension
-    4. prints the page JSON to the terminal
+- GET /health      -> {"status":"ok"}
+- GET /ollama/status -> Ollama reachability for the side panel
+- WS  /ws          -> accepts only chrome-extension:// origins, then:
+    1. receives {"type":"parse_resume","request_id":...,"resume_id":...}
+       (start_autofill uses the same resume step for now)
+    2. runs backend.agent.pipeline.run_resume_parse as its own task
+       (lookup cache -> extract text -> Ollama -> save -> print JSON)
+    3. sends {"type":"done","request_id":...} when finished
 
 Local only: binds to 127.0.0.1. No cloud APIs, no telemetry.
 """
@@ -21,15 +23,15 @@ from urllib.request import urlopen
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from backend import config
+from backend.agent.pipeline import run_resume_parse
 from backend.protocol import (
     TYPE_ERROR,
+    TYPE_PARSE_RESUME,
     TYPE_START_AUTOFILL,
-    TYPE_STATUS,
     TYPE_TOOL_RESULT,
     make_message,
     validate_client_message,
 )
-from backend.tools.registry import get_tool
 from backend.tools.remote import RemoteToolExecutor
 
 app = FastAPI(title="JobPilot AI Backend", version="0.1.0")
@@ -89,77 +91,6 @@ async def _safe_send_json(websocket: WebSocket, payload: dict[str, Any]) -> None
         pass
 
 
-async def _handle_start_autofill(
-    websocket: WebSocket,
-    executor: RemoteToolExecutor,
-    message: dict[str, Any],
-) -> None:
-    """Handle one start_autofill request (runs as its own asyncio task)."""
-    # request_id is a protocol key (validated earlier). We read it for logs/errors.
-    request_id = message.get("request_id")
-
-    try:
-        # Tell the side panel what we're doing.
-        await websocket.send_json(make_message(TYPE_STATUS, message="Reading page..."))
-
-        # Confirm tool exists in our registry (clear error if misnamed).
-        get_tool("read_page")
-
-        # Ask the browser to run read_page. This SENDS a tool_call JSON and then
-        # AWAITS the matching tool_result Future (resolved by the receive loop).
-        result = await executor.call(
-            "read_page",
-            {},
-            timeout=config.WS_TOOL_TIMEOUT_SECONDS,
-        )
-
-        # Log a summary only. The full page JSON (titles, placeholders, options) can be
-        # large and noisy; it can also contain page content the user did not intend to log.
-        page = result.get("page") if isinstance(result.get("page"), dict) else {}
-        url = page.get("url") if isinstance(page.get("url"), str) else ""
-        fields = result.get("fields") if isinstance(result.get("fields"), list) else []
-        print(f"read_page: {len(fields)} fields from {url}")
-
-        await websocket.send_json(
-            make_message(TYPE_STATUS, message=f"Page read: {len(fields)} fields")
-        )
-
-    except TimeoutError as exc:
-        # Executor timed out waiting for the browser's tool_result.
-        err = make_message(
-            TYPE_ERROR,
-            code="tool_timeout",
-            message=str(exc),
-            request_id=request_id,
-        )
-        print(f"[error] {err}")
-        await _safe_send_json(websocket, err)
-
-    except RuntimeError as exc:
-        # Browser reported a tool failure (ok:false). Message is "code: text".
-        text = str(exc)
-        code, _, msg = text.partition(": ")
-        err = make_message(
-            TYPE_ERROR,
-            code=code or "tool_error",
-            message=msg or text,
-            request_id=request_id,
-        )
-        print(f"[error] {err}")
-        await _safe_send_json(websocket, err)
-
-    except Exception as exc:
-        # Unexpected server-side error.
-        err = make_message(
-            TYPE_ERROR,
-            code="server_error",
-            message=str(exc),
-            request_id=request_id,
-        )
-        print(f"[error] {err}")
-        await _safe_send_json(websocket, err)
-
-
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     # SECURITY: reject non-extension origins before accepting.
@@ -208,15 +139,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     print(f"[ws] tool_result for unknown call_id={message.get('call_id')!r}")
                 continue
 
-            if msg_type == TYPE_START_AUTOFILL:
+            if msg_type in (TYPE_START_AUTOFILL, TYPE_PARSE_RESUME):
                 # IMPORTANT: handle in a separate task.
-                # If we awaited handle_start_autofill() directly here, this receive
-                # loop would be blocked waiting for read_page to finish — but the
-                # tool_result can only be received by THIS loop. That would deadlock.
-                # A task lets the handler await the tool call while this loop keeps
-                # receiving messages (including the tool_result).
+                # If we awaited run_resume_parse() here, this receive loop could not
+                # receive the tool_result messages the flow is waiting for.
                 task = asyncio.create_task(
-                    _handle_start_autofill(websocket, executor, message)
+                    run_resume_parse(websocket.send_json, executor, message)
                 )
                 tasks.add(task)
                 task.add_done_callback(tasks.discard)

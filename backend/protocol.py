@@ -17,12 +17,15 @@ from typing import Any
 # Message type constants (protocol-level only)
 # -----------------------------------------------------------------------------
 TYPE_START_AUTOFILL = "start_autofill"
+TYPE_PARSE_RESUME = "parse_resume"
 TYPE_TOOL_RESULT = "tool_result"
 TYPE_TOOL_CALL = "tool_call"
 TYPE_STATUS = "status"
 TYPE_ERROR = "error"
+TYPE_DONE = "done"
 
-CLIENT_MESSAGE_TYPES = (TYPE_START_AUTOFILL, TYPE_TOOL_RESULT)
+CLIENT_MESSAGE_TYPES = (TYPE_START_AUTOFILL, TYPE_PARSE_RESUME, TYPE_TOOL_RESULT)
+SERVER_MESSAGE_TYPES = (TYPE_STATUS, TYPE_ERROR, TYPE_TOOL_CALL, TYPE_DONE)
 
 
 # -----------------------------------------------------------------------------
@@ -64,6 +67,14 @@ def require_call_id(message: dict[str, Any]) -> str:
     return call_id  # type: ignore[return-value]
 
 
+def require_resume_id(message: dict[str, Any]) -> str:
+    """Check protocol key: resume_id."""
+    resume_id = message.get("resume_id")
+    if not _is_non_empty_str(resume_id):
+        raise ValueError("resume_id must be a non-empty string")
+    return resume_id  # type: ignore[return-value]
+
+
 def require_ok(message: dict[str, Any]) -> bool:
     """Check protocol key: ok (must be a boolean)."""
     ok = message.get("ok")
@@ -88,6 +99,13 @@ def make_message(msg_type: str, **fields: Any) -> dict[str, Any]:
     return message
 
 
+def make_done(request_id: str) -> dict[str, Any]:
+    """Build the terminal success message: {"type":"done","request_id":...}."""
+    if not _is_non_empty_str(request_id):
+        raise ValueError("request_id must be a non-empty string")
+    return {"type": TYPE_DONE, "request_id": request_id}
+
+
 # -----------------------------------------------------------------------------
 # Minimal envelope validators (protocol keys only)
 # -----------------------------------------------------------------------------
@@ -95,14 +113,18 @@ def validate_client_message(data: Any) -> dict[str, Any]:
     """Validate an incoming client->server message.
 
     Checks only protocol keys required by the message type:
-    - start_autofill: type, request_id
-    - tool_result:    type, call_id, ok
+    - start_autofill / parse_resume: type, request_id, resume_id
+    - tool_result:      type, call_id, ok
     """
     message = _require_dict(data, "message")
     msg_type = require_type(message)
 
-    if msg_type == TYPE_START_AUTOFILL:
+    if msg_type in (TYPE_START_AUTOFILL, TYPE_PARSE_RESUME):
         require_request_id(message)
+        require_resume_id(message)
+        # Optional: must be a real boolean when present.
+        if "force_reparse" in message and not isinstance(message["force_reparse"], bool):
+            raise ValueError("force_reparse must be a boolean")
         return message
 
     if msg_type == TYPE_TOOL_RESULT:
