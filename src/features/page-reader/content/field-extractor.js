@@ -153,6 +153,21 @@ export function extractField(item) {
 }
 
 export function collectPageFields(root = document) {
+  // One stable key per frame. A content script cannot see Chrome's frameId, so
+  // field ids are "f<key>_<n>" and the side panel maps them to the real frame.
+  let frameKey = 'main';
+  const registry = new Map();
+  try {
+    if (!window.__jobpilotFrameKey) {
+      window.__jobpilotFrameKey = (Math.random().toString(36) + '0000').slice(2, 6);
+    }
+    frameKey = window.__jobpilotFrameKey;
+    // field_id -> { element, selector } for the filler in this frame.
+    window.__jobpilotFields = registry;
+  } catch (_err) {
+    // Non-window context (unit tests): ids stay local-only.
+  }
+
   const candidates = collectCandidateFields(root);
   const { groupedEntries, singles } = collectRadioCheckboxGroups(candidates);
   const all = [...singles, ...groupedEntries];
@@ -176,6 +191,14 @@ export function collectPageFields(root = document) {
     const key = extracted.groupKey ? `group:${extracted.groupKey}` : `field:${extracted.selector}|${extracted.name}|${extracted.id}|${extracted.type}`;
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
+    // Assigned here (not in the side panel) so every read sees the same ids.
+    const fieldId = `f${frameKey}_${fields.length + 1}`;
+    extracted.field_id = fieldId;
+    try {
+      registry.set(fieldId, { element: item.el, selector: extracted.selector });
+    } catch (_err) {
+      // ignore
+    }
     fields.push(extracted);
   }
 

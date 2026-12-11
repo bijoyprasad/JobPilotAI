@@ -6,6 +6,9 @@ import { handleToolCall } from './tool-handlers.js';
 // minutes, and the user explicitly wants it to keep going in the background.
 const PARSE_TIMEOUT_MS = 20 * 60 * 1000;
 
+// Auto Fill: read_page + answers (possibly a cold 7B model load) + fill_form.
+const AUTOFILL_TIMEOUT_MS = 5 * 60 * 1000;
+
 // No UI for this: the Parse button always asks for a fresh parse when the tile
 // says "Not parsed", and reuses a valid cache record otherwise.
 const FORCE_REPARSE = false;
@@ -19,15 +22,11 @@ function makeRequestId() {
 }
 
 /**
- * Parse one resume in the background.
- *
- * The heavy work happens in the local Python backend; this function only relays
- * JSON over the WebSocket and keeps the side panel responsive. Resolves with
- * { ok: true } after the backend says "done", or { ok: false, error } on failure.
+ * Shared one-shot WebSocket flow: connect, send one message, relay status,
+ * route tool_call messages to the browser handlers, resolve on done.
  */
-export async function parseResume(resumeId) {
+async function runFlow({ request, timeoutMs, timeoutMessage, onDone, onStatus }) {
   const client = createBackendClient();
-  const requestId = makeRequestId();
   let finished = false;
   let overallTimer = null;
 
@@ -52,16 +51,19 @@ export async function parseResume(resumeId) {
     });
 
     overallTimer = setTimeout(() => {
-      showToast('Parsing is taking too long. Try again.', 'error');
+      showToast(timeoutMessage, 'error');
       finish({ ok: false, error: { code: 'timeout' } });
-    }, PARSE_TIMEOUT_MS);
+    }, timeoutMs);
 
     client.onJson(async (message) => {
       const type = message?.type;
 
       if (type === 'status') {
         const text = typeof message.message === 'string' ? message.message : '';
-        if (text) showToast(text);
+        if (text) {
+          showToast(text);
+          if (typeof onStatus === 'function') onStatus(text);
+        }
         return;
       }
 
@@ -73,6 +75,7 @@ export async function parseResume(resumeId) {
       }
 
       if (type === 'done') {
+        if (onDone) onDone(message);
         finish({ ok: true });
         return;
       }
@@ -115,12 +118,7 @@ export async function parseResume(resumeId) {
 
     try {
       await client.connect();
-      client.sendJson({
-        type: 'parse_resume',
-        request_id: requestId,
-        resume_id: resumeId,
-        force_reparse: FORCE_REPARSE,
-      });
+      client.sendJson(request);
     } catch (err) {
       const msg = err?.message || String(err);
       if (msg.toLowerCase().includes('server not running') || msg.toLowerCase().includes('not connected')) {
@@ -130,5 +128,55 @@ export async function parseResume(resumeId) {
       }
       finish({ ok: false, error: err });
     }
+  });
+}
+
+/**
+ * Parse one resume in the background.
+ *
+ * The heavy work happens in the local Python backend; this function only relays
+ * JSON over the WebSocket and keeps the side panel responsive. Resolves with
+ * { ok: true } after the backend says "done", or { ok: false, error } on failure.
+ */
+export function parseResume(resumeId, resumeName, onStatus) {
+  return runFlow({
+    request: {
+      type: 'parse_resume',
+      request_id: makeRequestId(),
+      resume_id: resumeId,
+      resume_name: typeof resumeName === 'string' ? resumeName : '',
+      force_reparse: FORCE_REPARSE,
+    },
+    timeoutMs: PARSE_TIMEOUT_MS,
+    timeoutMessage: 'Parsing is taking too long. Try again.',
+    onStatus,
+  });
+}
+
+/**
+ * Auto Fill: the backend reads the page, answers the fields from the parsed
+ * resume and calls fill_form. The final summary drives the toast.
+ */
+export function autoFill(resumeId, onStatus) {
+  return runFlow({
+    request: {
+      type: 'start_autofill',
+      request_id: makeRequestId(),
+      resume_id: resumeId,
+    },
+    timeoutMs: AUTOFILL_TIMEOUT_MS,
+    timeoutMessage: 'Auto Fill is taking too long. Try again.',
+    onStatus,
+    onDone: (message) => {
+      const summary = message && typeof message.summary === 'object' ? message.summary : null;
+      if (!summary) {
+        showToast('Auto Fill finished');
+        return;
+      }
+      const filled = Number(summary.filled) || 0;
+      const review = Number(summary.low_confidence) || 0;
+      const skipped = Number(summary.skipped) || 0;
+      showToast(`Filled ${filled}, review ${review}, skipped ${skipped}`);
+    },
   });
 }

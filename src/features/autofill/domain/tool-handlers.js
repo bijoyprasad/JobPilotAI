@@ -1,4 +1,4 @@
-import { readActivePageFields } from '../../page-reader/index.js';
+import { getActiveTab, readActivePageFields } from '../../page-reader/index.js';
 import {
   getResume,
   getAllParsedResumes,
@@ -6,11 +6,30 @@ import {
   saveParsedResume,
 } from '../../resume/index.js';
 
+const FILLER_FILE = 'src/features/autofill/content/field-filler.js';
+
+// The most recent read_page result: fill_form needs it to route each answer to
+// the frame that owns the element, and to refuse filling a different tab.
+let lastRead = null;
+
+function emptyFillReport() {
+  return { filled: [], low_confidence: [], skipped: [], failed: [] };
+}
+
+function mergeFillReport(into, report) {
+  if (!report || typeof report !== 'object') return;
+  for (const key of ['filled', 'low_confidence']) {
+    if (Array.isArray(report[key])) into[key].push(...report[key]);
+  }
+  if (Array.isArray(report.skipped)) into.skipped.push(...report.skipped);
+  if (Array.isArray(report.failed)) into.failed.push(...report.failed);
+}
+
 /**
  * Build the read_page tool result (plain JSON).
  *
  * - Uses the SAME Read Page detection/injection code (readActivePageFields).
- * - Adds frame_id and a unique field_id ("f1", "f2", ...) to each field.
+ * - Keeps the per-frame field_id from the content script and adds frame_id.
  * - Never includes field values / password values.
  */
 export async function handleReadPageTool() {
@@ -31,7 +50,8 @@ export async function handleReadPageTool() {
   const { page, fields } = readResult;
 
   // Convert detector fields to plain JSON fields for the tool result.
-  // We add field_id/frame_id and STRIP any value-like properties defensively.
+  // field_id comes from the frame's content script (do not renumber it), and
+  // frame_id is the real Chrome frameId from the injection result.
   const safeFields = (Array.isArray(fields) ? fields : []).map((field, index) => {
     // Start from the detector field (plain object) but never pass through a value.
     const {
@@ -46,13 +66,17 @@ export async function handleReadPageTool() {
 
     return {
       ...rest,
-      // Stable per-read id used to match LLM answers back to this field (Part 2+).
-      field_id: `f${index + 1}`,
+      field_id: typeof rest.field_id === 'string' && rest.field_id ? rest.field_id : `f0_${index + 1}`,
       // Frame id (numeric from chrome.scripting.executeScript). Main frame is 0.
-      // The filler will later locate the element by frame_id + selector.
       frame_id: typeof rest.frameId === 'number' ? rest.frameId : 0,
     };
   });
+
+  // Remember which frame owns each field so fill_form can target it later.
+  lastRead = {
+    tabId: typeof readResult.tabId === 'number' ? readResult.tabId : null,
+    frameByFieldId: new Map(safeFields.map((field) => [field.field_id, field.frame_id])),
+  };
 
   // JSON that goes back to Python as the tool_result "result".
   return {
@@ -193,6 +217,95 @@ async function handleSaveParsedResume(args) {
 }
 
 /**
+ * Fill form fields in the page that was last read.
+ *
+ * Groups answers by frame, injects the classic filler script there, calls
+ * window.__jobpilotFill(answers) and merges the per-frame reports.
+ */
+export async function handleFillFormTool(args) {
+  const answers = Array.isArray(args?.answers) ? args.answers : null;
+  if (!answers || answers.length === 0) {
+    return {
+      ok: false,
+      error: { code: 'bad_arguments', message: 'fill_form needs a non-empty answers array' },
+    };
+  }
+
+  const tab = await getActiveTab();
+  if (!tab) {
+    return { ok: false, error: { code: 'no_active_tab', message: 'No active tab found' } };
+  }
+  if (!lastRead || lastRead.tabId !== tab.id) {
+    return {
+      ok: false,
+      error: {
+        code: 'tab_changed',
+        message: 'The page was not read before filling. Read the page first.',
+      },
+    };
+  }
+
+  const byFrame = new Map();
+  const report = emptyFillReport();
+  for (const answer of answers) {
+    const fieldId = answer?.field_id;
+    const frameId = lastRead.frameByFieldId.get(fieldId);
+    if (typeof frameId !== 'number') {
+      report.failed.push({ field_id: fieldId, error: 'element_not_found' });
+      continue;
+    }
+    if (!byFrame.has(frameId)) byFrame.set(frameId, []);
+    byFrame.get(frameId).push(answer);
+  }
+
+  // No field_id matched this read: report element_not_found, nothing to inject.
+  if (byFrame.size === 0) {
+    return { ok: true, result: report };
+  }
+
+  let injectedAny = false;
+  let lastError = null;
+
+  for (const [frameId, frameAnswers] of byFrame) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: [frameId] },
+        files: [FILLER_FILE],
+      });
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: [frameId] },
+        func: (payload) => window.__jobpilotFill(payload),
+        args: [frameAnswers],
+      });
+      const frameReport = results && results[0] ? results[0].result : null;
+      if (!frameReport || typeof frameReport !== 'object') {
+        throw new Error('The page filler returned no report');
+      }
+      injectedAny = true;
+      mergeFillReport(report, frameReport);
+    } catch (err) {
+      lastError = err;
+      const message = err?.message || String(err);
+      for (const answer of frameAnswers) {
+        report.failed.push({ field_id: answer?.field_id, error: message });
+      }
+    }
+  }
+
+  if (!injectedAny) {
+    return {
+      ok: false,
+      error: {
+        code: 'page_unreadable',
+        message: `Couldn't fill this page: ${lastError?.message || 'no frame could be scripted'}`,
+      },
+    };
+  }
+
+  return { ok: true, result: report };
+}
+
+/**
  * Route a tool_call (from Python) to the matching browser handler.
  * Returns { ok: true, result } or { ok: false, error }.
  */
@@ -213,6 +326,10 @@ export async function handleToolCall(toolCall) {
 
   if (name === 'save_parsed_resume') {
     return handleSaveParsedResume(args);
+  }
+
+  if (name === 'fill_form') {
+    return handleFillFormTool(args);
   }
 
   return {

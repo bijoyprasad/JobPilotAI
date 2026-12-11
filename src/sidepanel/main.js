@@ -9,13 +9,77 @@ import {
   deleteParsedResume,
   PARSER_VERSION,
 } from '../features/resume/index.js';
-import { initReadPageButton } from '../features/page-reader/index.js';
-import { parseResume } from '../features/autofill/domain/autofill.service.js';
+import { initNextActionButton, refreshNextAction } from '../features/page-action/index.js';
+import { autoFill, parseResume } from '../features/autofill/domain/autofill.service.js';
+import { initDebugTools } from '../features/autofill/dev/debug-tools.js';
 import { getSetting, removeSetting, setSetting } from '../core/storage/settings.js';
 import { showToast } from '../core/ui/toast.js';
 import { DevSchemaError } from '../core/db/indexeddb.js';
 
 const SELECTED_KEY = 'selectedResumeId';
+
+let autoFillRunning = false;
+
+// LLM timer: next to "Connected", visible only while an AI call runs, then
+// stays for a minute so the user can read the final time.
+const LLM_TIMER_LINGER_MS = 60 * 1000;
+
+let llmTimerInterval = null;
+let llmTimerHideTimeout = null;
+let llmStartedAt = 0;
+let llmRunning = false;
+
+function renderLlmTimer(ms) {
+  const el = document.getElementById('llmTimer');
+  if (!el) return;
+  const seconds = Math.round(ms / 100) / 10;
+  if (!seconds) {
+    // 0.0s is not worth showing.
+    el.hidden = true;
+    return;
+  }
+  el.textContent = `${seconds.toFixed(1)}s`;
+  el.hidden = false;
+}
+
+function startLlmTimer() {
+  if (llmTimerHideTimeout) {
+    clearTimeout(llmTimerHideTimeout);
+    llmTimerHideTimeout = null;
+  }
+  clearInterval(llmTimerInterval);
+  llmRunning = true;
+  llmStartedAt = performance.now();
+  renderLlmTimer(0);
+  llmTimerInterval = setInterval(() => {
+    renderLlmTimer(performance.now() - llmStartedAt);
+  }, 100);
+}
+
+function stopLlmTimer() {
+  if (!llmRunning) return;
+  llmRunning = false;
+  clearInterval(llmTimerInterval);
+  llmTimerInterval = null;
+  renderLlmTimer(performance.now() - llmStartedAt);
+  if (llmTimerHideTimeout) clearTimeout(llmTimerHideTimeout);
+  llmTimerHideTimeout = setTimeout(() => {
+    const el = document.getElementById('llmTimer');
+    if (el) el.hidden = true;
+    llmTimerHideTimeout = null;
+  }, LLM_TIMER_LINGER_MS);
+}
+
+// The backend sends these only when it actually calls the LLM (a cached parse
+// sends "Using saved resume data" instead, so no timer appears).
+const LLM_STATUS_MESSAGES = new Set([
+  'Parsing resume with AI...',
+  'Answering form fields with AI...',
+]);
+
+function onLlmStatus(text) {
+  if (LLM_STATUS_MESSAGES.has(text)) startLlmTimer();
+}
 
 const state = {
   resumes: [],
@@ -47,6 +111,16 @@ async function loadSelectedId() {
   return typeof value === 'string' ? value : null;
 }
 
+function syncAutoFillButton() {
+  const btn = document.getElementById('autoFillBtn');
+  if (!btn) return;
+  const parsing = state.parsingIds.size > 0;
+  btn.classList.toggle('is-loading', autoFillRunning);
+  btn.disabled = autoFillRunning || parsing;
+  btn.setAttribute('aria-busy', autoFillRunning ? 'true' : 'false');
+  btn.title = !autoFillRunning && parsing ? 'Wait for parsing to finish' : '';
+}
+
 function setupAutoFillButton() {
   const autoFillBtn = document.getElementById('autoFillBtn');
   if (!autoFillBtn) return;
@@ -68,8 +142,25 @@ function setupAutoFillButton() {
       showToast('Parse this resume first', 'error');
       return;
     }
-    showToast('Auto Fill will be added in Part 3.');
+    void runAutoFill(selectedId);
   });
+
+  syncAutoFillButton();
+}
+
+async function runAutoFill(resumeId) {
+  if (autoFillRunning) return;
+  autoFillRunning = true;
+  syncAutoFillButton();
+  try {
+    await autoFill(resumeId, onLlmStatus);
+  } finally {
+    autoFillRunning = false;
+    stopLlmTimer();
+    syncAutoFillButton();
+    // The page may have moved to new fields after a fill.
+    void refreshNextAction();
+  }
 }
 
 function handleInitError(err, resumeList) {
@@ -97,13 +188,16 @@ async function init() {
   });
 
   async function handleParseResume(id) {
-    if (state.parsingIds.size > 0 || !state.resumes.some((r) => r.id === id)) return;
+    const resume = state.resumes.find((r) => r.id === id);
+    if (state.parsingIds.size > 0 || !resume) return;
 
     state.failedIds.delete(id);
     state.parsingIds.add(id);
     resumeList.render();
+    syncAutoFillButton();
 
-    const result = await parseResume(id);
+    const result = await parseResume(id, resume.name, onLlmStatus);
+    stopLlmTimer();
 
     state.parsingIds.delete(id);
     const stillExists = state.resumes.some((r) => r.id === id);
@@ -126,6 +220,7 @@ async function init() {
       state.failedIds.add(id);
     }
     resumeList.render();
+    syncAutoFillButton();
   }
 
   initUploadCard({
@@ -141,8 +236,9 @@ async function init() {
     },
   });
 
-  initReadPageButton();
+  initNextActionButton();
   setupAutoFillButton();
+  initDebugTools();
 
   try {
     const [resumes, selectedId, parsed] = await Promise.all([

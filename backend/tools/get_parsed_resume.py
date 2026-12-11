@@ -84,7 +84,7 @@ async def get_parsed_resume(
                 "resume_id": resume_id,
                 "content_hash": content_hash,
                 "parser_version": config.PARSER_VERSION,
-                "model": config.OLLAMA_MODEL,
+                 "model": config.PARSE_MODEL,
                 "parsed": parsed,
             },
             timeout=config.RESUME_TOOL_TIMEOUT_SECONDS,
@@ -98,6 +98,6 @@ async def get_parsed_resume(
 
     print(
         f"[done] resume_id={resume_id} parsed in {time.monotonic() - started:.1f}s "
-        f"(model={config.OLLAMA_MODEL}, parser_version={config.PARSER_VERSION})"
+        f"(model={config.PARSE_MODEL}, parser_version={config.PARSER_VERSION})"
     )
     return parsed

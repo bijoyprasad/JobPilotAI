@@ -131,7 +131,7 @@ export function createResumeListController({
     if (isParsing) {
       return `
         <div class="resume-status parsing">
-          <span class="resume-status-dot" aria-hidden="true"></span>
+          <span class="spinner spinner-sm" aria-hidden="true"></span>
           <span class="resume-status-label">Parsing…</span>
         </div>
       `;

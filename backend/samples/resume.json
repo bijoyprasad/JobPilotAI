@@ -1,0 +1,37 @@
+{
+    "contact": {
+      "full_name": "Bijoy Prasad",
+      "email": "bijoy.prasad@example.com",
+      "phone": "+91 90000 00000",
+      "location": "Bengaluru, India",
+      "links": ["github.com/bijoyprasad"]
+    },
+    "summary": "Senior Android engineer with 8 years of experience building consumer mobile apps.",
+    "experience": [
+      {
+        "company": "Acme Mobile",
+        "title": "Senior Android Engineer",
+        "start_date": "2021",
+        "end_date": "Present",
+        "location": "Bengaluru"
+      },
+      {
+        "company": "Beta Apps",
+        "title": "Android Engineer",
+        "start_date": "2018",
+        "end_date": "2021",
+        "location": "Bengaluru"
+      }
+    ],
+    "education": [
+      {
+        "institution": "State University",
+        "degree": "B.Tech",
+        "field": "Computer Science",
+        "start_date": "2012",
+        "end_date": "2016"
+      }
+    ],
+    "skills": ["Kotlin", "Java", "Jetpack Compose", "Coroutines"],
+    "languages": ["English", "Hindi"]
+  }

@@ -5,11 +5,10 @@ What this server does:
 - GET /health      -> {"status":"ok"}
 - GET /ollama/status -> Ollama reachability for the side panel
 - WS  /ws          -> accepts only chrome-extension:// origins, then:
-    1. receives {"type":"parse_resume","request_id":...,"resume_id":...}
-       (start_autofill uses the same resume step for now)
-    2. runs backend.agent.pipeline.run_resume_parse as its own task
-       (lookup cache -> extract text -> Ollama -> save -> print JSON)
-    3. sends {"type":"done","request_id":...} when finished
+    1. receives {"type":"parse_resume",...} or {"type":"start_autofill",...}
+    2. runs backend.agent.pipeline.run_resume_parse / run_autofill as its own
+       task, so tool_result messages keep arriving while it waits
+    3. sends {"type":"done",...} when finished (autofill adds a summary)
 
 Local only: binds to 127.0.0.1. No cloud APIs, no telemetry.
 """
@@ -23,7 +22,7 @@ from urllib.request import urlopen
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from backend import config
-from backend.agent.pipeline import run_resume_parse
+from backend.agent.pipeline import run_autofill, run_resume_parse
 from backend.protocol import (
     TYPE_ERROR,
     TYPE_PARSE_RESUME,
@@ -67,7 +66,7 @@ async def ollama_status() -> dict[str, Any]:
 
     # Run the blocking HTTP call in a thread so the async server stays responsive.
     connected = await asyncio.to_thread(_check)
-    return {"connected": connected, "model": config.OLLAMA_MODEL}
+    return {"connected": connected, "model": config.PARSE_MODEL}
 
 
 def _origin_allowed(origin: str | None) -> bool:
@@ -141,11 +140,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
 
             if msg_type in (TYPE_START_AUTOFILL, TYPE_PARSE_RESUME):
                 # IMPORTANT: handle in a separate task.
-                # If we awaited run_resume_parse() here, this receive loop could not
-                # receive the tool_result messages the flow is waiting for.
-                task = asyncio.create_task(
-                    run_resume_parse(websocket.send_json, executor, message)
-                )
+                # If we awaited the flow here, this receive loop could not receive
+                # the tool_result messages the flow is waiting for.
+                flow = run_autofill if msg_type == TYPE_START_AUTOFILL else run_resume_parse
+                task = asyncio.create_task(flow(websocket.send_json, executor, message))
                 tasks.add(task)
                 task.add_done_callback(tasks.discard)
                 continue

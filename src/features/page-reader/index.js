@@ -1,7 +1,3 @@
-import { showToast } from '../../core/ui/toast.js';
-import { buildMarkdown } from './domain/markdown-builder.js';
-import { resolveDocFolderForWrite, writeMarkdownFile } from './data/markdown-writer.js';
-
 const RESTRICTED_PROTOCOLS = [
   'chrome:',
   'chrome-extension:',
@@ -50,7 +46,7 @@ function getRestrictedReason(url) {
   return null;
 }
 
-async function getActiveTab() {
+export async function getActiveTab() {
   const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const tab = tabs && tabs[0];
   if (!tab || typeof tab.id !== 'number') {
@@ -214,78 +210,4 @@ export async function readActivePageFields() {
     tabId: tab.id,
     mode: injection.mode,
   };
-}
-
-export async function readActivePageToMarkdown() {
-  // 1) Resolve output folder FIRST (user activation context from click).
-  let folderHandle;
-  try {
-    folderHandle = await resolveDocFolderForWrite();
-  } catch (err) {
-    if (err && err.code === 'FOLDER_PICK_CANCELED') {
-      showToast('No folder selected');
-      return { ok: false, canceled: true };
-    }
-    if (err && err.code === 'WRONG_FOLDER_SELECTED') {
-      showToast(err.message, 'error');
-      return { ok: false, wrongFolder: true };
-    }
-    throw err;
-  }
-
-  // 2) Read active page fields using the same detection code as the autofill tool.
-  const readResult = await readActivePageFields();
-
-  if (!readResult.ok) {
-    if (readResult.code === 'no_active_tab') {
-      showToast('No active tab found');
-      return { ok: false, noTab: true };
-    }
-    if (readResult.code === 'restricted_page') {
-      showToast(readResult.message);
-      return { ok: false, restricted: true };
-    }
-    // Injection/read failure: keep the same toast style as before.
-    const msg = readResult.message || "Couldn't read this page.";
-    showToast(msg, 'error');
-    return { ok: false, error: readResult.error || new Error(msg) };
-  }
-
-  const { page, fields, mode } = readResult;
-
-  // 3) Build markdown and overwrite last-read-page.md.
-  const markdown = buildMarkdown({
-    title: page.title || '',
-    url: page.url || '',
-    capturedAt: new Date(),
-    fields,
-  });
-
-  const writeResult = await writeMarkdownFile({ folderHandle, content: markdown });
-
-  // 5) Toast summary.
-  const count = fields.length;
-  showToast(`Saved ${count} field${count === 1 ? '' : 's'} to ${writeResult.folderName}/${writeResult.fileName}`);
-  return { ok: true, count, fileName: writeResult.fileName, folderName: writeResult.folderName, mode };
-}
-
-export function initReadPageButton() {
-  const btn = document.getElementById('readPageBtn');
-  if (!btn) return;
-
-  btn.addEventListener('click', async () => {
-    if (btn.disabled) return;
-    btn.disabled = true;
-    btn.setAttribute('aria-busy', 'true');
-    try {
-      await readActivePageToMarkdown();
-    } catch (err) {
-      console.error('JobPilot AI: Read Page failed', err);
-      const msg = err?.message || String(err) || 'Could not read this page.';
-      showToast(`Couldn't read this page: ${msg}`, 'error');
-    } finally {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-    }
-  });
 }

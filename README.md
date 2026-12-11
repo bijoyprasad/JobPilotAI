@@ -62,12 +62,6 @@ JobPilotAI/
 JOBPILOT_EXTENSION_ID=<your-extension-id> .venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8765
 ```
 
-## Automated tests
-```bash
-node --test tests/*.test.mjs                                   # field rules, field cap/dedupe
-.venv/bin/python -m unittest discover -s backend/tests -t .    # protocol, origin gate
-```
-
 ## Database (dev stage)
 - IndexedDB version is permanently **1** during development (no version-upgrade code).
 - Schema source of truth: `src/core/db/schema.js` (`DB_NAME`, `DB_VERSION`, `STORES`).

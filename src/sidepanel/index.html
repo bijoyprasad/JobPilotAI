@@ -78,14 +78,14 @@
 
     <div class="bottom-actions" id="bottomActions">
       <div class="actions-row" id="actionsRow">
-        <button class="btn-secondary" id="readPageBtn" type="button">
+        <button class="btn-secondary btn-next" id="nextActionBtn" type="button" hidden>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-            <path d="M14 3v4a1 1 0 0 0 1 1h4M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span>Read Page</span>
+          <span class="btn-next-label" id="nextActionLabel">Next</span>
         </button>
         <button class="btn-primary btn-fill" id="autoFillBtn" type="button">
+          <span class="spinner btn-spinner" aria-hidden="true"></span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
           </svg>
@@ -97,6 +97,7 @@
           <span class="status-dot" id="ollamaStatusDot" aria-hidden="true"></span>
           <span class="status-text" id="ollamaStatusText">Disconnected</span>
         </div>
+        <span class="llm-timer" id="llmTimer" hidden></span>
         <div class="model-name" id="ollamaModelName">llama3.2:latest</div>
       </footer>
     </div>

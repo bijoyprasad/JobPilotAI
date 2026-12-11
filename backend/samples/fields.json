@@ -1,0 +1,112 @@
+[
+    {
+      "field_id": "fmain_1",
+      "title": "Full name",
+      "type": "text",
+      "required": true,
+      "name": "full_name",
+      "id": "full-name",
+      "placeholder": "",
+      "autocomplete": "name",
+      "options": []
+    },
+    {
+      "field_id": "fmain_2",
+      "title": "Email",
+      "type": "email",
+      "required": true,
+      "name": "email",
+      "id": "email",
+      "placeholder": "",
+      "autocomplete": "email",
+      "options": []
+    },
+    {
+      "field_id": "fmain_3",
+      "title": "Phone",
+      "type": "tel",
+      "required": true,
+      "name": "phone",
+      "id": "phone",
+      "placeholder": "",
+      "autocomplete": "tel",
+      "options": []
+    },
+    {
+      "field_id": "fmain_4",
+      "title": "Country",
+      "type": "select",
+      "required": true,
+      "name": "country",
+      "id": "country",
+      "placeholder": "",
+      "autocomplete": "country",
+      "options": ["Select a country", "United States", "Canada", "India", "Germany"]
+    },
+    {
+      "field_id": "fmain_5",
+      "title": "Work arrangement",
+      "type": "radio",
+      "required": false,
+      "name": "work_type",
+      "id": "",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": ["Remote", "Hybrid", "On-site"]
+    },
+    {
+      "field_id": "fmain_6",
+      "title": "Summary",
+      "type": "textarea",
+      "required": false,
+      "name": "summary",
+      "id": "summary",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": []
+    },
+    {
+      "field_id": "fmain_7",
+      "title": "Are you authorized to work in the United States?",
+      "type": "radio",
+      "required": true,
+      "name": "work_authorization",
+      "id": "",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": ["Yes", "No"]
+    },
+    {
+      "field_id": "fmain_8",
+      "title": "Resume file",
+      "type": "file",
+      "required": false,
+      "name": "resume_file",
+      "id": "resume-file",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": []
+    },
+    {
+      "field_id": "fmain_9",
+      "title": "Desired salary",
+      "type": "text",
+      "required": false,
+      "name": "salary",
+      "id": "salary",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": []
+    },
+    {
+      "field_id": "fmain_10",
+      "title": "Job title",
+      "type": "text",
+      "required": false,
+      "name": "job_title",
+      "id": "job-title",
+      "placeholder": "",
+      "autocomplete": "",
+      "options": []
+    }
+  ]

@@ -25,11 +25,11 @@ def _get_client() -> ollama.AsyncClient:
     return _client
 
 
-def _unreachable_message(exc: Exception) -> str:
-    hint = f"run: ollama pull {config.OLLAMA_MODEL}"
+def _unreachable_message(exc: Exception, model: str) -> str:
+    hint = f"run: ollama pull {model}"
     status_code = getattr(exc, "status_code", None)
     if status_code == 404:
-        return f"ollama_unreachable: model {config.OLLAMA_MODEL} is not available. {hint}"
+        return f"ollama_unreachable: model {model} is not available. {hint}"
     # Some connection errors have an empty str(); include the class name so the
     # terminal always says what failed.
     detail = str(exc) or type(exc).__name__
@@ -39,7 +39,13 @@ def _unreachable_message(exc: Exception) -> str:
     )
 
 
-async def _chat_json(messages: list[dict[str, Any]]) -> str:
+async def _chat_json(
+    messages: list[dict[str, Any]],
+    *,
+    model: str,
+    num_ctx: int,
+    num_predict: int,
+) -> str:
     """One JSON-mode chat completion, returned as the raw assistant text.
 
     Streams the answer on purpose: a slow model (7B on 8 GB) can take minutes,
@@ -49,15 +55,15 @@ async def _chat_json(messages: list[dict[str, Any]]) -> str:
     parts: list[str] = []
     try:
         stream = await _get_client().chat(
-            model=config.OLLAMA_MODEL,
+            model=model,
             messages=messages,
             format="json",  # JSON mode, NOT a schema: keys stay free-form
             stream=True,
             keep_alive="15m",  # keep the model loaded between Auto Fill clicks
             options={
                 "temperature": 0,  # deterministic extraction
-                "num_ctx": config.OLLAMA_NUM_CTX,  # see config.py: avoids silent truncation
-                "num_predict": config.RESUME_MAX_OUTPUT_TOKENS,  # stop runaway repetition
+                "num_ctx": num_ctx,  # see config.py: avoids silent truncation
+                "num_predict": num_predict,  # stop runaway repetition
             },
         )
         async for chunk in stream:
@@ -67,7 +73,7 @@ async def _chat_json(messages: list[dict[str, Any]]) -> str:
     except Exception as exc:
         # A connection error and a "model not found" response are the same
         # user problem: Ollama cannot serve this model right now.
-        raise RuntimeError(_unreachable_message(exc)) from exc
+        raise RuntimeError(_unreachable_message(exc, model)) from exc
 
     return "".join(parts)
 
@@ -87,11 +93,22 @@ def parse_json_object(raw: str) -> dict[str, Any]:
     return data
 
 
-async def complete_json(messages: list[dict[str, Any]]) -> dict[str, Any]:
+async def complete_json(
+    messages: list[dict[str, Any]],
+    *,
+    model: str,
+    num_ctx: int,
+    num_predict: int,
+) -> dict[str, Any]:
     """Ask the model for a JSON object; retry once with the error as feedback."""
     conversation = list(messages)
     for attempt in (1, 2):
-        raw = await _chat_json(conversation)
+        raw = await _chat_json(
+            conversation,
+            model=model,
+            num_ctx=num_ctx,
+            num_predict=num_predict,
+        )
         try:
             return parse_json_object(raw)
         except ValueError as exc:
